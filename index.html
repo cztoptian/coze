@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>节点连接工作流示例</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      body {
+        margin: 0;
+        padding: 2rem;
+        background: #f6f7fb;
+      }
+
+      h1 {
+        margin: 0 0 1.5rem;
+        font-size: 1.5rem;
+        color: #21243d;
+      }
+
+      #workflow-wrapper {
+        position: relative;
+        margin: 0 auto;
+        width: min(960px, 100%);
+        height: 600px;
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 20px 60px rgba(33, 36, 61, 0.15);
+        overflow: hidden;
+      }
+
+      #workflow {
+        position: relative;
+        width: 100%;
+        height: 100%;
+      }
+
+      #connection-layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      #nodes-layer {
+        position: absolute;
+        inset: 0;
+      }
+
+      .node {
+        position: absolute;
+        min-width: 120px;
+        padding: 16px 18px;
+        background: #ffffff;
+        border: 2px solid #4d7cfe;
+        border-radius: 12px;
+        box-shadow: 0 12px 24px rgba(77, 124, 254, 0.2);
+        color: #1f2544;
+        font-weight: 600;
+        text-align: center;
+      }
+
+      .node[data-type="decision"] {
+        border-color: #f59e0b;
+        box-shadow: 0 12px 24px rgba(245, 158, 11, 0.2);
+      }
+
+      .node::after {
+        content: attr(data-subtitle);
+        display: block;
+        margin-top: 6px;
+        color: #6b7280;
+        font-size: 0.75rem;
+        font-weight: 500;
+      }
+
+      .label {
+        fill: #1f2544;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+      }
+
+      .connector {
+        stroke: #9ca3af;
+        stroke-width: 2;
+        fill: none;
+        marker-end: url(#arrowhead);
+      }
+
+      @media (max-width: 720px) {
+        body {
+          padding: 1.5rem;
+        }
+
+        #workflow-wrapper {
+          height: 540px;
+        }
+
+        .node {
+          min-width: 100px;
+          padding: 14px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>节点连接工作流示例</h1>
+    <div id="workflow-wrapper">
+      <div id="workflow">
+        <svg id="connection-layer"></svg>
+        <div id="nodes-layer"></div>
+      </div>
+    </div>
+
+    <script>
+      const nodes = [
+        { id: "start", label: "开始", subtitle: "触发事件", x: 80, y: 60 },
+        { id: "collect", label: "数据收集", subtitle: "API 调用", x: 320, y: 60 },
+        { id: "transform", label: "数据处理", subtitle: "格式转换", x: 560, y: 60 },
+        { id: "decision", label: "规则判断", subtitle: "条件分支", x: 320, y: 240, type: "decision" },
+        { id: "notify", label: "发送通知", subtitle: "Webhook", x: 80, y: 420 },
+        { id: "archive", label: "归档记录", subtitle: "持久化", x: 560, y: 420 }
+      ];
+
+      const edges = [
+        { from: "start", to: "collect" },
+        { from: "collect", to: "transform" },
+        { from: "transform", to: "decision" },
+        { from: "decision", to: "notify", label: "不满足" },
+        { from: "decision", to: "archive", label: "通过" }
+      ];
+
+      const workflow = document.getElementById("workflow");
+      const svg = document.getElementById("connection-layer");
+      const nodesLayer = document.getElementById("nodes-layer");
+
+      svg.setAttribute("viewBox", `0 0 ${workflow.clientWidth} ${workflow.clientHeight}`);
+
+      const nodeElements = new Map();
+
+      nodes.forEach((node) => {
+        const el = document.createElement("div");
+        el.className = "node";
+        el.dataset.subtitle = node.subtitle;
+        el.dataset.nodeId = node.id;
+        el.textContent = node.label;
+        if (node.type) {
+          el.dataset.type = node.type;
+        }
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        nodesLayer.appendChild(el);
+        nodeElements.set(node.id, el);
+      });
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const defs = document.createElementNS(svgNS, "defs");
+      const marker = document.createElementNS(svgNS, "marker");
+      marker.setAttribute("id", "arrowhead");
+      marker.setAttribute("viewBox", "0 0 10 10");
+      marker.setAttribute("refX", "8");
+      marker.setAttribute("refY", "5");
+      marker.setAttribute("markerWidth", "6");
+      marker.setAttribute("markerHeight", "6");
+      marker.setAttribute("orient", "auto-start-reverse");
+
+      const markerPath = document.createElementNS(svgNS, "path");
+      markerPath.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+      markerPath.setAttribute("fill", "#9ca3af");
+      marker.appendChild(markerPath);
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+
+      function getNodeCenter(nodeId) {
+        const el = nodeElements.get(nodeId);
+        const rect = el.getBoundingClientRect();
+        const parentRect = workflow.getBoundingClientRect();
+        return {
+          x: rect.left - parentRect.left + rect.width / 2,
+          y: rect.top - parentRect.top + rect.height / 2
+        };
+      }
+
+      function updateConnections() {
+        svg.innerHTML = "";
+        svg.appendChild(defs);
+        svg.setAttribute("viewBox", `0 0 ${workflow.clientWidth} ${workflow.clientHeight}`);
+
+        edges.forEach((edge) => {
+          const from = getNodeCenter(edge.from);
+          const to = getNodeCenter(edge.to);
+
+          const path = document.createElementNS(svgNS, "path");
+          const dx = Math.abs(to.x - from.x);
+          const dy = Math.abs(to.y - from.y);
+          const curveOffset = Math.max(40, Math.min(dx, dy));
+          const viaX = from.x < to.x ? from.x + curveOffset : from.x - curveOffset;
+
+          const pathData = `M ${from.x} ${from.y} C ${viaX} ${from.y}, ${to.x - curveOffset} ${to.y}, ${to.x} ${to.y}`;
+          path.setAttribute("d", pathData);
+          path.setAttribute("class", "connector");
+          svg.appendChild(path);
+
+          if (edge.label) {
+            const text = document.createElementNS(svgNS, "text");
+            text.setAttribute("class", "label");
+            const midX = (from.x + to.x) / 2;
+            const midY = (from.y + to.y) / 2;
+            text.setAttribute("x", midX);
+            text.setAttribute("y", midY - 8);
+            text.setAttribute("text-anchor", "middle");
+            text.textContent = edge.label;
+            svg.appendChild(text);
+          }
+        });
+      }
+
+      updateConnections();
+      window.addEventListener("resize", updateConnections);
+    </script>
+  </body>
+</html>
